@@ -18,6 +18,7 @@ from langgraph.types import Command
 
 from octop_harness.middleware.runtime import runtime_config
 from octop_harness.skills.catalog import skill_identity_keys
+from octop_harness.skills.compatibility import is_compatible
 
 if TYPE_CHECKING:
     from octop_harness.config import HarnessAgentConfig
@@ -312,6 +313,12 @@ class SkillFilterMiddleware(AgentMiddleware[Any, Any]):
     def _apply_filter(self, request: ModelRequest) -> ModelRequest:
         raw_metadata = request.state.get("skills_metadata")
         metadata: list[SkillMetadata] = list(raw_metadata) if isinstance(raw_metadata, list) else []
+
+        metadata = [
+            skill
+            for skill in metadata
+            if is_compatible(skill.get("compatibility"))  # type: ignore[arg-type]
+        ]
 
         disabled = self._config.skills_disabled
         if disabled:

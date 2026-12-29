@@ -11,6 +11,7 @@ from urllib.parse import urlparse
 import yaml
 
 from octop_harness.backends.workspace import BackendWorkspace
+from octop_harness.skills.compatibility import is_compatible
 
 logger = logging.getLogger(__name__)
 
@@ -75,6 +76,9 @@ def _summary_dict(
     *,
     enabled: bool,
     kind: str,
+    available: bool = True,
+    unavailable_reason: str | None = None,
+    compatibility: str | None = None,
 ) -> dict[str, Any]:
     out: dict[str, Any] = {
         "slug": slug,
@@ -82,6 +86,9 @@ def _summary_dict(
         "description": str(meta.get("description") or ""),
         "enabled": enabled,
         "kind": kind,
+        "available": available,
+        "unavailable_reason": unavailable_reason,
+        "compatibility": compatibility,
     }
     top_display = str(meta.get("display_name") or "").strip()
     if top_display:
@@ -120,6 +127,7 @@ async def _collect_skills_from_root(
     *,
     kind: str,
     skills_disabled: frozenset[str],
+    system: str | None = None,
 ) -> dict[str, dict[str, Any]]:
     result = await workspace.als(root)
     entries = list(getattr(result, "entries", None) or []) if result is not None else []
@@ -161,6 +169,9 @@ async def _collect_skills_from_root(
         if meta.get("removed"):
             continue
         display_name = str(meta.get("name") or slug)
+        raw_compatibility = meta.get("compatibility")
+        compatibility = raw_compatibility if isinstance(raw_compatibility, str) else None
+        available = is_compatible(compatibility, system=system)
         out[slug] = _summary_dict(
             slug,
             meta,
@@ -168,8 +179,12 @@ async def _collect_skills_from_root(
                 slug=slug,
                 display_name=display_name,
                 skills_disabled=skills_disabled,
-            ),
+            )
+            and available,
             kind=kind,
+            available=available,
+            unavailable_reason=None if available else "platform_incompatible",
+            compatibility=compatibility,
         )
     return out
 
@@ -179,6 +194,7 @@ async def list_skill_summaries(
     *,
     skills_disabled: frozenset[str] | set[str] | None = None,
     skills_dir: str | Path | Sequence[str | Path] | None = None,
+    system: str | None = None,
 ) -> list[dict[str, Any]]:
     """Return installed skill summaries (builtin + workspace + extra dirs).
 
@@ -199,6 +215,7 @@ async def list_skill_summaries(
                 root,
                 kind=kind,
                 skills_disabled=disabled,
+                system=system,
             )
         )
     return sorted(

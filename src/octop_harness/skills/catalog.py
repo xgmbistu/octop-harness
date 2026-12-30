@@ -11,6 +11,7 @@ from urllib.parse import urlparse
 import yaml
 
 from octop_harness.backends.workspace import BackendWorkspace
+from octop_harness.skills.compat import current_platform, unavailable_reason
 
 logger = logging.getLogger(__name__)
 
@@ -83,6 +84,12 @@ def _summary_dict(
         "enabled": enabled,
         "kind": kind,
     }
+    compatibility = meta.get("compatibility")
+    compatibility = str(compatibility) if compatibility else None
+    reason = unavailable_reason(compatibility, current_platform())
+    out["available"] = reason is None
+    out["unavailable_reason"] = reason
+    out["compatibility"] = compatibility
     top_display = str(meta.get("display_name") or "").strip()
     if top_display:
         out["display_name"] = top_display
